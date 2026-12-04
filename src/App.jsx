@@ -4,6 +4,7 @@ import { SystemAlertProvider } from './context/SystemAlertContext';
 import LoginPage from './pages/LoginPage';
 import PortalPage from './pages/PortalPage';
 import DashboardContainer from './pages/DashboardContainer';
+import ToastAlert from './components/common/ToastAlert';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -28,6 +29,7 @@ export default function App() {
     <AuthProvider>
       <SystemAlertProvider>
         <BrowserRouter>
+        <ToastAlert />
           <Routes>
             <Route path="/login" element={<LoginPage />} />
             <Route

@@ -9,6 +9,7 @@ import {
   Zap,
   ShieldCheck,
   ShieldAlert,
+  Radio,
 } from 'lucide-react';
 import Navbar from '../components/layout/Navbar';
 import EmergencyBanner from '../components/layout/EmergencyBanner';
@@ -16,15 +17,23 @@ import { useSystemAlert } from '../context/SystemAlertContext';
 import { FEATURES_CONFIG } from '../config/featuresConfig';
 
 const COLOR_STYLES = {
-  blue: 'bg-blue-500/10 text-blue-400 border-blue-500/20 group-hover:border-blue-500/50',
-  rose: 'bg-rose-500/10 text-rose-400 border-rose-500/20 group-hover:border-rose-500/50',
-  emerald: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20 group-hover:border-emerald-500/50',
-  amber: 'bg-amber-500/10 text-amber-400 border-amber-500/20 group-hover:border-amber-500/50',
+  blue: 'bg-blue-500/10 text-blue-400 border-blue-500/25 group-hover:border-blue-400/60',
+  rose: 'bg-rose-500/10 text-rose-400 border-rose-500/25 group-hover:border-rose-400/60',
+  emerald: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25 group-hover:border-emerald-400/60',
+  amber: 'bg-amber-500/10 text-amber-400 border-amber-500/25 group-hover:border-amber-400/60',
+};
+
+const SLOT_PILL_COLOR = {
+  KOSONG: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+  MOBIL: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+  ANOMALI: 'bg-amber-500/20 text-amber-300 border-amber-500/40 animate-pulse',
 };
 
 export default function PortalPage() {
   const {
+    mqttStatus,
     nodes,
+    slots,
     summary,
     availableSlots,
     notifications,
@@ -35,82 +44,197 @@ export default function PortalPage() {
   } = useSystemAlert();
 
   const isSystemNormal = !fireEmergency && !gateFault && nodes.every((n) => n.online);
+  const isParkingFull = availableSlots === 0;
+
+  // Pratinjau data langsung di dalam tiap kartu menu portal
+  const renderCardMicroPreview = (featureId) => {
+    if (featureId === 'vision') {
+      return (
+        <div className="flex items-center gap-1.5 mt-4">
+          {slots.map((s) => (
+            <span
+              key={s.id}
+              className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded border ${
+                SLOT_PILL_COLOR[s.status] || SLOT_PILL_COLOR.KOSONG
+              }`}
+            >
+              {s.id}: {s.status === 'KOSONG' ? 'FREE' : s.status === 'MOBIL' ? 'CAR' : 'WARN'}
+            </span>
+          ))}
+        </div>
+      );
+    }
+
+    if (featureId === 'safety') {
+      return (
+        <div className="flex flex-wrap items-center gap-2 mt-4 text-[11px] font-mono">
+          <span className="px-2.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
+            SUHU: <strong className="text-white">{summary.temperature}°C</strong>
+          </span>
+          <span
+            className={`px-2.5 py-0.5 rounded border ${
+              gateFault
+                ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+            }`}
+          >
+            GATE: {gateFault || 'NORMAL'}
+          </span>
+        </div>
+      );
+    }
+
+    if (featureId === 'analytics') {
+      const occupancyPct = Math.round(
+        ((summary.totalSlots - availableSlots) / summary.totalSlots) * 100
+      );
+      return (
+        <div className="flex items-center gap-2 mt-4 text-[11px] font-mono">
+          <span className="px-2.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-blue-300">
+            OKUPANSI SAAT INI: <strong>{occupancyPct}%</strong>
+          </span>
+          <span className="px-2.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-400">
+            FILTER: 1D – 30D
+          </span>
+        </div>
+      );
+    }
+
+    if (featureId === 'control') {
+      return (
+        <div className="flex items-center gap-2 mt-4 text-[11px] font-mono">
+          <span className="px-2.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-slate-300">
+            IN: <strong className="text-white">{summary.entryGateStatus}</strong>
+          </span>
+          <span className="px-2.5 py-0.5 rounded bg-slate-950 border border-slate-800 text-amber-300">
+            MQTT: {mqttStatus}
+          </span>
+        </div>
+      );
+    }
+
+    return null;
+  };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
+    <div className="min-h-screen bg-asphalt-grid text-slate-100 flex flex-col">
       <Navbar />
       <EmergencyBanner />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* 1. Identitas & Ringkasan Kondisi Sistem */}
-        <section className="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-blue-500/10 text-blue-400 border border-blue-500/20 mb-3">
-              Portal Terintegrasi Smart Parking IoT
+        {/* 1. Hero Banner + Digital LED Parking Guidance Signboard */}
+        <section className="bg-slate-900/90 backdrop-blur border border-slate-800 rounded-3xl p-6 sm:p-7 flex flex-col xl:flex-row xl:items-center justify-between gap-6 relative overflow-hidden">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-semibold bg-blue-500/10 text-blue-400 border border-blue-500/25">
+                PORTAL UTAMA • KELOMPOK 6
+              </span>
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                  isSystemNormal
+                    ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30'
+                    : 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                }`}
+              >
+                {isSystemNormal ? (
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+                )}
+                {isSystemNormal ? 'SISTEM NORMAL' : 'PERLU TINDAKAN'}
+              </span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-white">
-              Dashboard Pusat Operasional Parkir
+
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+              Smart Parking Command Center
             </h1>
-            <p className="text-sm text-slate-400 mt-1.5 max-w-2xl">
-              Sistem manajemen akses gerbang RFID, deteksi slot parkir berbasis kamera CNN,
-              mitigasi darurat kebakaran, dan pemantauan kesehatan perangkat keras terdistribusi.
+            <p className="text-sm text-slate-400 leading-relaxed">
+              Pusat pemantauan okupansi slot parkir berbasis Computer Vision CNN, kontrol akses
+              gerbang RFID, dan proteksi keselamatan terdistribusi multi-node ESP32.
             </p>
           </div>
 
+          {/* Digital LED Parking Signboard */}
           <div
-            className={`px-5 py-4 rounded-2xl border flex items-center gap-3.5 shrink-0 ${
-              isSystemNormal
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+            className={`shrink-0 rounded-2xl border-2 p-5 sm:min-w-[290px] bg-slate-950 transition-all ${
+              isParkingFull
+                ? 'border-rose-500/60 led-glow-rose'
+                : 'border-emerald-500/50 led-glow-emerald'
             }`}
           >
-            {isSystemNormal ? (
-              <ShieldCheck className="w-8 h-8 text-emerald-400" />
-            ) : (
-              <ShieldAlert className="w-8 h-8 text-rose-400" />
-            )}
-            <div>
-              <p className="text-xs uppercase tracking-wider opacity-80">Kondisi Sistem</p>
-              <p className="text-lg font-bold">
-                {isSystemNormal ? 'OPERASIONAL NORMAL' : 'PERLU PERHATIAN'}
-              </p>
+            <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-widest text-slate-400 mb-2">
+              <span>LED PARKING DISPLAY</span>
+              <span className="flex items-center gap-1 text-emerald-400">
+                <Radio className="w-3 h-3 animate-pulse" /> LIVE
+              </span>
+            </div>
+
+            <div className="flex items-baseline justify-between gap-4">
+              <div>
+                <p
+                  className={`text-xs font-mono font-bold tracking-wider uppercase ${
+                    isParkingFull ? 'text-rose-400' : 'text-emerald-400'
+                  }`}
+                >
+                  {isParkingFull ? 'PARKIR PENUH' : 'SLOT TERSEDIA'}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Terisi: {summary.occupiedCars} • Anomali: {summary.anomalySlots}
+                </p>
+              </div>
+
+              <div className="font-mono text-right">
+                <span
+                  className={`text-4xl font-extrabold tracking-tighter ${
+                    isParkingFull ? 'text-rose-400' : 'text-emerald-400'
+                  }`}
+                >
+                  0{availableSlots}
+                </span>
+                <span className="text-lg font-bold text-slate-600">
+                  /0{summary.totalSlots}
+                </span>
+              </div>
             </div>
           </div>
         </section>
 
-        {/* 2. Status Koneksi Perangkat / Node ESP32 */}
+        {/* 2. Topologi & Status Koneksi Node ESP32 */}
         <section>
-          <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider mb-3">
-            Status Koneksi Node Mikrokontroler
-          </h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider">
+              Topologi & Status Node Mikrokontroler (MQTT + ESP-NOW)
+            </h2>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {nodes.map((node) => (
               <div
                 key={node.id}
-                className="bg-slate-900 border border-slate-800 rounded-xl p-4 flex items-center justify-between"
+                className="bg-slate-900/90 border border-slate-800 hover:border-slate-700 rounded-2xl p-4 flex items-center justify-between transition"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3.5">
                   <div
-                    className={`w-10 h-10 rounded-lg flex items-center justify-center ${
+                    className={`w-11 h-11 rounded-xl flex items-center justify-center border ${
                       node.online
-                        ? 'bg-emerald-500/10 text-emerald-400'
-                        : 'bg-rose-500/10 text-rose-400'
+                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
                     }`}
                   >
                     {node.online ? <Wifi className="w-5 h-5" /> : <WifiOff className="w-5 h-5" />}
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-white">{node.name}</p>
-                    <p className="text-xs text-slate-400">
-                      {node.board} • Update: {node.lastSeen}
+                    <p className="text-sm font-bold text-white">{node.name}</p>
+                    <p className="text-xs font-mono text-slate-400 mt-0.5">
+                      {node.board} • {node.lastSeen}
                     </p>
                   </div>
                 </div>
                 <span
-                  className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
+                  className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg border ${
                     node.online
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                      : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
+                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                      : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                   }`}
                 >
                   {node.online ? 'ONLINE' : 'OFFLINE'}
@@ -120,78 +244,77 @@ export default function PortalPage() {
           </div>
         </section>
 
-        {/* 3. Ringkasan Parameter Monitoring & Indikator Notifikasi */}
+        {/* 3. Ringkasan Telemetri & Feed Notifikasi */}
         <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Ringkasan Parameter (2 Kolom) */}
           <div className="lg:col-span-2 space-y-3">
-            <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
-              Ringkasan Parameter Monitoring
+            <h2 className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider">
+              Telemetri Sensor Utama
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-xs">Slot Tersedia</span>
+                  <span className="text-xs">Kendaraan Terparkir</span>
                   <Car className="w-4 h-4 text-blue-400" />
                 </div>
-                <p className="text-2xl font-bold text-white">
-                  {availableSlots}{' '}
-                  <span className="text-sm font-normal text-slate-500">
-                    / {summary.totalSlots}
-                  </span>
+                <p className="text-2xl font-mono font-bold text-white">
+                  {summary.occupiedCars}{' '}
+                  <span className="text-xs font-normal text-slate-500">unit</span>
                 </p>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Anomali CNN: {summary.anomalySlots} slot
+                <p className="text-[11px] text-amber-400 mt-1">
+                  Anomali CNN: {summary.anomalySlots}
                 </p>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-2">
                   <span className="text-xs">Suhu & Asap</span>
-                  <Thermometer className="w-4 h-4 text-emerald-400" />
+                  <Thermometer className="w-4 h-4 text-rose-400" />
                 </div>
-                <p className="text-2xl font-bold text-white">{summary.temperature}°C</p>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  RH {summary.humidity}% • Asap {summary.smokePpm} ppm
+                <p className="text-2xl font-mono font-bold text-white">{summary.temperature}°C</p>
+                <p className="text-[11px] text-slate-400 mt-1 font-mono">
+                  RH {summary.humidity}% • {summary.smokePpm} ppm
                 </p>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-xs">Daya Listrik</span>
+                  <span className="text-xs">Daya Pos Parkir</span>
                   <Zap className="w-4 h-4 text-amber-400" />
                 </div>
-                <p className="text-2xl font-bold text-white">{summary.powerWatt} W</p>
-                <p className="text-[11px] text-slate-400 mt-1">Sensor PZEM Aktif</p>
+                <p className="text-2xl font-mono font-bold text-white">{summary.powerWatt} W</p>
+                <p className="text-[11px] text-slate-400 mt-1 font-mono">
+                  {summary.voltage} V • PZEM
+                </p>
               </div>
 
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-4">
+              <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
                 <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-xs">Status Gerbang</span>
-                  <ShieldCheck className="w-4 h-4 text-purple-400" />
+                  <span className="text-xs">Posisi Gerbang</span>
+                  <ShieldCheck className="w-4 h-4 text-emerald-400" />
                 </div>
-                <p className="text-base font-bold text-white mt-1">
-                  In: {fireEmergency ? 'TERBUKA' : summary.entryGateStatus}
+                <p className="text-sm font-mono font-bold text-white mt-1.5">
+                  IN: {fireEmergency ? 'TERBUKA' : summary.entryGateStatus}
                 </p>
-                <p className="text-xs text-slate-400 mt-1">
-                  Gate: {gateFault ? `RUSAK (${gateFault})` : 'NORMAL'}
+                <p className="text-[11px] font-mono text-slate-400 mt-1">
+                  OUT: {fireEmergency ? 'TERBUKA' : summary.exitGateStatus}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Indikator Peringatan / Notifikasi (1 Kolom) */}
+          {/* Panel Peringatan & Log Aktivitas */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-2">
-                <Bell className="w-4 h-4 text-amber-400" />
-                Peringatan & Aktivitas
+              <h2 className="text-xs font-mono font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                <Bell className="w-3.5 h-3.5 text-amber-400" />
+                Log Peringatan Sistem
               </h2>
-              <span className="text-xs bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full">
+              <span className="text-[11px] font-mono bg-slate-800 text-slate-300 px-2 py-0.5 rounded-full">
                 {notifications.length}
               </span>
             </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3 max-h-48 overflow-y-auto">
+            <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3 max-h-44 overflow-y-auto">
               {notifications.map((item) => (
                 <div
                   key={item.id}
@@ -199,7 +322,7 @@ export default function PortalPage() {
                 >
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-amber-300">{item.title}</span>
-                    <span className="text-slate-500 text-[11px]">{item.time}</span>
+                    <span className="font-mono text-slate-500 text-[10px]">{item.time}</span>
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">{item.message}</p>
                 </div>
@@ -208,15 +331,13 @@ export default function PortalPage() {
           </div>
         </section>
 
-        {/* 4. Navigasi Portal Menuju Sub-Dashboard (Dinamis dari featuresConfig.js) */}
+        {/* 4. Navigasi Portal Menuju Sub-Dashboard (Dengan Live Micro-Preview) */}
         <section>
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h2 className="text-base font-bold text-white">Modul Sub-Dashboard Sistem</h2>
-              <p className="text-xs text-slate-400">
-                Pilih modul untuk melakukan monitoring detail, pengolahan data historis, atau controlling perangkat.
-              </p>
-            </div>
+          <div className="mb-4">
+            <h2 className="text-lg font-bold text-white">Modul Sub-Dashboard Operasional</h2>
+            <p className="text-xs text-slate-400">
+              Pilih modul di bawah untuk masuk ke tampilan detail monitoring, analitik historis, atau kendali perangkat.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -226,7 +347,7 @@ export default function PortalPage() {
                 <Link
                   key={feature.id}
                   to={`/dashboard?tab=${feature.id}`}
-                  className="group bg-slate-900 hover:bg-slate-900/70 border border-slate-800 hover:border-slate-700 rounded-2xl p-6 transition flex flex-col justify-between"
+                  className="group bg-slate-900/90 hover:bg-slate-900 border border-slate-800 hover:border-blue-500/40 rounded-2xl p-6 transition-all flex flex-col justify-between shadow-lg"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-4 mb-4">
@@ -237,7 +358,7 @@ export default function PortalPage() {
                       >
                         <IconComponent className="w-6 h-6" />
                       </div>
-                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-md bg-slate-950 border border-slate-800 text-slate-400">
+                      <span className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-400">
                         {feature.nodeLabel}
                       </span>
                     </div>
@@ -248,11 +369,14 @@ export default function PortalPage() {
                     <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">
                       {feature.description}
                     </p>
+
+                    {/* Micro-Preview Data Real-Time */}
+                    {renderCardMicroPreview(feature.id)}
                   </div>
 
-                  <div className="mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs font-semibold text-blue-400">
-                    <span>Buka Modul {feature.category}</span>
-                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                  <div className="mt-6 pt-4 border-t border-dashed border-slate-800 flex items-center justify-between text-xs font-semibold text-blue-400">
+                    <span>Masuk ke Tab {feature.shortTitle}</span>
+                    <ArrowRight className="w-4 h-4 group-hover:translate-x-1.5 transition-transform" />
                   </div>
                 </Link>
               );
@@ -260,21 +384,21 @@ export default function PortalPage() {
           </div>
         </section>
 
-        {/* Panel Simulasi Sementara untuk Menguji Banner Darurat saat Demo */}
-        <section className="bg-slate-900/50 border border-dashed border-slate-800 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
+        {/* Panel Simulasi Cepat */}
+        <section className="bg-slate-900/60 border border-dashed border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
           <span className="text-xs text-slate-400">
-            <strong>Mode Uji Tampilan Darurat:</strong> Gunakan tombol ini untuk mengecek respons banner peringatan sebelum ESP32 terhubung.
+            <strong className="text-slate-200">Panel Uji Simulasi UI:</strong> Uji respons LED Signboard, Banner Darurat, dan Toast Notifikasi.
           </span>
           <div className="flex flex-wrap gap-2">
             <button
               onClick={() => setFireEmergency((prev) => !prev)}
-              className="text-xs px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 cursor-pointer"
+              className="text-xs font-medium px-3 py-1.5 rounded-lg bg-rose-500/15 text-rose-300 border border-rose-500/30 hover:bg-rose-500/25 cursor-pointer transition"
             >
               {fireEmergency ? 'Matikan Simulasi Kebakaran' : 'Simulasi Kebakaran'}
             </button>
             <button
               onClick={() => setGateFault((prev) => (prev ? null : 'STUCK'))}
-              className="text-xs px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 cursor-pointer"
+              className="text-xs font-medium px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 cursor-pointer transition"
             >
               {gateFault ? 'Reset Simulasi Gate' : 'Simulasi Gate Macet'}
             </button>
